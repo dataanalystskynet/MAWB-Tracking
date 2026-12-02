@@ -8,7 +8,7 @@
    CONFIG — paste your deployed Web App URL here (ends with /exec)
    --------------------------------------------------------------------- */
 const CONFIG = {
-  API_URL: 'PASTE_YOUR_WEB_APP_URL_HERE',
+  API_URL: 'https://script.google.com/macros/s/AKfycbyedJ8DzCw-vlcDr5kHBzwtpJi-IW0SbLFCJu-qSKPtOURseKo-WFxigBlcmH0JZ4ut8w/exec',
   TIMEOUT_MS: 30000,        // network timeout per request
   DUP_CHECK_DELAY: 650,     // ms after typing stops before MAWB duplicate check
   SEARCH_DELAY: 450,        // ms debounce for history search
