@@ -210,6 +210,7 @@ code { font-family: 'JetBrains Mono', monospace; font-size: .9em; background: rg
 .combo-dot { width: 12px; height: 12px; border-radius: 50%; margin-left: 15px; background: var(--grey-300); flex-shrink: 0; box-shadow: 0 0 0 3px rgba(0,0,0,.04); }
 .combo-toggle { border: 0; background: transparent; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; color: var(--grey-500); transition: transform .2s; }
 .combo[aria-expanded="true"] .combo-toggle, .combo.open .combo-toggle { transform: rotate(180deg); color: var(--red); }
+.combo.open { z-index: 60; }            /* lift the open dropdown above Remarks & other fields */
 .combo-list { position: absolute; z-index: 30; left: -1.5px; right: -1.5px; top: calc(100% + 6px); list-style: none; margin: 0; padding: 6px;
   background: var(--white); border: 1px solid var(--grey-200); border-radius: 14px; box-shadow: var(--shadow-lg); max-height: 290px; overflow: auto; display: none; }
 .combo.open .combo-list { display: block; animation: pop .18s var(--ease); }

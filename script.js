@@ -8,7 +8,7 @@
    CONFIG — paste your deployed Web App URL here (ends with /exec)
    --------------------------------------------------------------------- */
 const CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbyedJ8DzCw-vlcDr5kHBzwtpJi-IW0SbLFCJu-qSKPtOURseKo-WFxigBlcmH0JZ4ut8w/exec',
+  API_URL: 'PASTE_YOUR_WEB_APP_URL_HERE',
   TIMEOUT_MS: 30000,        // network timeout per request
   DUP_CHECK_DELAY: 650,     // ms after typing stops before MAWB duplicate check
   SEARCH_DELAY: 450,        // ms debounce for history search
@@ -21,7 +21,7 @@ const STATUSES = [
   { name: 'Arrived',   color: '#8B3FD9' },
   { name: 'Delivered', color: '#16A34A' },
   { name: 'Pending',   color: '#CA9A04' },
-  { name: 'Offload',   color: '#DC2626' },
+  { name: 'Off Load',  color: '#DC2626', cls: 'offload' },
   { name: 'Manifest',  color: '#0891B2' },
   { name: 'Transit',   color: '#4F46E5' }
 ];
@@ -67,12 +67,12 @@ function fmtNumber(n, decimals = 0) {
   return Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 function statusInfo(name) {
-  const k = String(name || '').trim().toLowerCase();
-  return STATUSES.find(s => s.name.toLowerCase() === k) || null;
+  const k = String(name || '').replace(/\s+/g, '').toLowerCase();   // "Offload" = "Off Load"
+  return STATUSES.find(s => s.name.replace(/\s+/g, '').toLowerCase() === k) || null;
 }
 function statusBadge(name) {
   const s = statusInfo(name);
-  const cls = s ? s.name.toLowerCase() : 'unknown';
+  const cls = s ? (s.cls || s.name.toLowerCase()) : 'unknown';
   return name ? `<span class="badge badge-${cls}">${esc(s ? s.name : name)}</span>` : '<span class="muted">—</span>';
 }
 function isApiConfigured() {

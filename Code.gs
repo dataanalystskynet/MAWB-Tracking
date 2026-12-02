@@ -33,7 +33,7 @@ const HEADERS = [
 // Column number formats: '@' = plain text (keeps leading zeros & stops auto date conversion)
 const COLUMN_FORMATS = ['@', '@', '@', '@', '0', '0.00', '@', '@', '@', '@', '@', '@'];
 
-const STATUSES = ['Accepted', 'Departed', 'Arrived', 'Delivered', 'Pending', 'Offload', 'Manifest', 'Transit'];
+const STATUSES = ['Accepted', 'Departed', 'Arrived', 'Delivered', 'Pending', 'Off Load', 'Manifest', 'Transit'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const DUPLICATE_MESSAGE = 'WARNING! This MAWB Number already exists in the database.';
@@ -225,7 +225,7 @@ function getFlightHistory(filters) {
   const mawbQ = normalizeMAWB_(filters.mawb);
   const flightQ = String(filters.flight || '').replace(/\s+/g, '').toUpperCase();
   const sectorQ = String(filters.sector || '').trim().toUpperCase();
-  const statusQ = String(filters.status || '').trim().toLowerCase();
+  const statusQ = canonicalStatus_(filters.status);
   let limit = parseInt(filters.limit, 10);
   if (!(limit > 0)) limit = 10;
   limit = Math.min(limit, 200);
@@ -237,7 +237,7 @@ function getFlightHistory(filters) {
     if (mawbQ && normalizeMAWB_(r.mawb).indexOf(mawbQ) === -1) continue;
     if (flightQ && String(r.flight).replace(/\s+/g, '').toUpperCase().indexOf(flightQ) === -1) continue;
     if (sectorQ && String(r.sector).trim().toUpperCase() !== sectorQ) continue;
-    if (statusQ && String(r.status).trim().toLowerCase() !== statusQ) continue;
+    if (statusQ && canonicalStatus_(r.status) !== statusQ) continue;
     matches.push(r);
   }
   return ok_({ records: matches.slice(0, limit), totalMatches: matches.length, total: all.length });
@@ -351,8 +351,9 @@ function toNumber_(v) {
 }
 
 function canonicalStatus_(s) {
-  const k = String(s || '').trim().toLowerCase();
-  for (let i = 0; i < STATUSES.length; i++) if (STATUSES[i].toLowerCase() === k) return STATUSES[i];
+  // Ignores case and spaces, so old "Offload" rows still count as "Off Load"
+  const k = String(s || '').replace(/\s+/g, '').toLowerCase();
+  for (let i = 0; i < STATUSES.length; i++) if (STATUSES[i].replace(/\s+/g, '').toLowerCase() === k) return STATUSES[i];
   return null;
 }
 

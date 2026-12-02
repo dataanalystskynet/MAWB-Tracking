@@ -116,7 +116,7 @@ If you change `Code.gs`, go to **Deploy → Manage deployments → ✏️ Edit �
 | Final Bags | Whole number |
 | Final Weight | Number, up to 3 decimals (KG) |
 | Departure / Arrival | Optional. If a date is entered, the time is required too (and vice versa). Arrival cannot be before Departure. |
-| Status | One of: Accepted, Departed, Arrived, Delivered, Pending, Offload, Manifest, Transit |
+| Status | One of: Accepted, Departed, Arrived, Delivered, Pending, Off Load, Manifest (old "Offload" rows are still counted as Off Load), Transit |
 | Remarks | Optional, max 500 characters |
 
 ## Security notes
