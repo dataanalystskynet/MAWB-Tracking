@@ -21,14 +21,14 @@ const CONFIG = {
   SHEET_GID: 1591422968      // "Flight Data" tab
 };
 
-const STATUSES = [
+const STATUSES = [   // A → Z (same order as the dashboard)
   { name: 'Accepted',  color: '#2563EB' },
-  { name: 'Departed',  color: '#EA7A0C' },
   { name: 'Arrived',   color: '#8B3FD9' },
   { name: 'Delivered', color: '#16A34A' },
-  { name: 'Pending',   color: '#CA9A04' },
-  { name: 'Off Load',  color: '#DC2626', cls: 'offload' },
+  { name: 'Departed',  color: '#EA7A0C' },
   { name: 'Manifest',  color: '#0891B2' },
+  { name: 'Off Load',  color: '#DC2626', cls: 'offload' },
+  { name: 'Pending',   color: '#CA9A04' },
   { name: 'Transit',   color: '#4F46E5' }
 ];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
