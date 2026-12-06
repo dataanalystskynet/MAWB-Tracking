@@ -143,9 +143,15 @@ const sheetLive = {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 20000);
       try {
-        const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
-        const text = await res.text();
-        if (!res.ok || /^\s*</.test(text)) throw new Error('Google Sheet is not publicly readable.');
+        let text = null;
+        const pre = window.__sheetPrefetch;   // request started by index.html
+        if (pre) { window.__sheetPrefetch = null; if (Date.now() - pre.at < 15000) text = await pre.p; }
+        if (text == null) {
+          const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+          text = await res.text();
+          if (!res.ok) throw new Error('Google Sheet is not publicly readable.');
+        }
+        if (/^\s*</.test(text)) throw new Error('Google Sheet is not publicly readable.');
         const rows = this.parseCsv(text);
         const records = [];
         for (let i = 1; i < rows.length; i++) {
