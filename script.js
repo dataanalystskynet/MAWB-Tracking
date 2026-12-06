@@ -840,6 +840,8 @@ function animateNumber(el, to, dec) {
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+  // fallback: background tabs pause animations — always land on the final value
+  setTimeout(() => { if (Number(el.dataset.current) === to) el.textContent = fmtNumber(to, dec); }, dur + 150);
 }
 
 function populateSectors() {
