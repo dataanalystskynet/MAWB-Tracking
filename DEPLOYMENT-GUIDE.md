@@ -1,5 +1,15 @@
 # SKYNET Flight & MAWB Tracking Management System — Deployment Guide
 
+> **Live connection (Dec 2026):** stats, history and the duplicate check now read the
+> "Flight Data" tab **directly from Google Sheets every 5 seconds** (the sheet is shared
+> "Anyone with the link – Viewer"). Nothing to deploy for that.
+> Submitting a new MAWB goes through Apps Script. This app shares ONE Web App with the
+> MAWB-Tracking-Dashboard: in that Apps Script project add a new file **FormEntry.gs**
+> (paste this repo's `FormEntry.gs`), paste the dashboard's latest `backend/Code.gs`
+> (it routes `submit`/`check`/`bootstrap`/`history` to FormEntry.gs), then
+> **Deploy → Manage deployments → Edit → New version → Deploy**. The URL stays the same.
+
+
 ## Files in this package
 
 | File | Purpose |
@@ -7,7 +17,7 @@
 | `index.html` | Application page (header, stats, form, history, popups) |
 | `style.css` | SKYNET red/black/grey 3D glass design, responsive layout |
 | `script.js` | Form logic, duplicate MAWB warning, history, stats, API calls |
-| `Code.gs` | Google Apps Script backend (Google Sheets database) |
+| `FormEntry.gs` | Apps Script backend for new-MAWB submit (added to the SAME project as the dashboard's Code.gs) |
 | `skynet-logo.png` | Transparent SKYNET logo (keep it in the same folder as index.html) |
 
 Google Sheet: `https://docs.google.com/spreadsheets/d/1rWzSKMDgVVw5oTzHWPXJI4Kz6vioGanmeN8BsFfCuyo/edit`

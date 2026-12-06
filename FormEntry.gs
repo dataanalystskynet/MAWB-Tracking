@@ -1,5 +1,15 @@
 /**
  * ============================================================================
+ *  FormEntry.gs — MAWB data-entry API (MAWB-Tracking app)
+ *  Add this as a SECOND file in the SAME Apps Script project as the dashboard's
+ *  Code.gs. The dashboard's doGet/doPost hand these actions over to it, so ONE
+ *  Web App URL serves both the dashboard and the entry form.
+ *    GET  ?action=bootstrap | check | latest | stats | history
+ *    POST {action:"submit", data} | {action:"check", mawb}
+ * ============================================================================
+ */
+/**
+ * ============================================================================
  *  SKYNET WORLDWIDE EXPRESS
  *  Flight & MAWB Tracking Management System — Google Apps Script Backend
  * ============================================================================
@@ -45,42 +55,42 @@ const LIMITS = { sector: 40, flight: 15, mawbMin: 8, mawbMax: 20, remarks: 500, 
  *  WEB APP ENTRY POINTS
  * ========================================================================== */
 
-function doGet(e) {
+function feDoGet(e) {
   const p = (e && e.parameter) || {};
   const action = String(p.action || 'bootstrap').toLowerCase();
   try {
     switch (action) {
-      case 'ping':      return json_(ok_({ message: 'SKYNET Flight & MAWB API is running.' }));
-      case 'bootstrap': return json_(getBootstrapData());
-      case 'check':     return json_(checkDuplicateMAWB(p.mawb));
-      case 'latest':    return json_(getLatest10Records());
-      case 'stats':     return json_(getDashboardStatistics());
-      case 'history':   return json_(getFlightHistory({
+      case 'ping':      return feJson_(ok_({ message: 'SKYNET Flight & MAWB API is running.' }));
+      case 'bootstrap': return feJson_(getBootstrapData());
+      case 'check':     return feJson_(checkDuplicateMAWB(p.mawb));
+      case 'latest':    return feJson_(getLatest10Records());
+      case 'stats':     return feJson_(getDashboardStatistics());
+      case 'history':   return feJson_(getFlightHistory({
                           mawb: p.mawb, flight: p.flight, sector: p.sector, status: p.status, limit: p.limit
                         }));
-      default:          return json_(fail_('UNKNOWN_ACTION', 'Unknown action: ' + action));
+      default:          return feJson_(fail_('UNKNOWN_ACTION', 'Unknown action: ' + action));
     }
   } catch (err) {
     console.error(err);
-    return json_(fail_('SERVER_ERROR', 'Server error: ' + err.message));
+    return feJson_(fail_('SERVER_ERROR', 'Server error: ' + err.message));
   }
 }
 
-function doPost(e) {
+function feDoPost(e) {
   let body;
   try {
     body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
   } catch (err) {
-    return json_(fail_('BAD_REQUEST', 'Invalid JSON request body.'));
+    return feJson_(fail_('BAD_REQUEST', 'Invalid JSON request body.'));
   }
   try {
     const action = String(body.action || 'submit').toLowerCase();
-    if (action === 'submit') return json_(submitFlightData(body.data || {}));
-    if (action === 'check') return json_(checkDuplicateMAWB(body.mawb));
-    return json_(fail_('UNKNOWN_ACTION', 'Unknown action: ' + action));
+    if (action === 'submit') return feJson_(submitFlightData(body.data || {}));
+    if (action === 'check') return feJson_(checkDuplicateMAWB(body.mawb));
+    return feJson_(fail_('UNKNOWN_ACTION', 'Unknown action: ' + action));
   } catch (err) {
     console.error(err);
-    return json_(fail_('SERVER_ERROR', 'Server error: ' + err.message));
+    return feJson_(fail_('SERVER_ERROR', 'Server error: ' + err.message));
   }
 }
 
@@ -489,7 +499,7 @@ function fail_(code, message, extra) {
   o.success = false; o.code = code; o.message = message;
   return o;
 }
-function json_(obj) {
+function feJson_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 

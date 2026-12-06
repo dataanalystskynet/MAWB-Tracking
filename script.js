@@ -12,7 +12,13 @@ const CONFIG = {
   TIMEOUT_MS: 30000,        // network timeout per request
   DUP_CHECK_DELAY: 650,     // ms after typing stops before MAWB duplicate check
   SEARCH_DELAY: 450,        // ms debounce for history search
-  AUTO_REFRESH_MS: 120000   // refresh dashboard + history every 2 minutes
+  AUTO_REFRESH_MS: 5000,    // LIVE: re-read the Google Sheet every 5 seconds (only redraws when data changed)
+  // LIVE READ: stats, history and the duplicate check read the sheet directly from
+  // Google's CSV export (~1 s, sheet is shared "Anyone with the link – Viewer").
+  // Apps Script is used only to SUBMIT a new MAWB. Set false to read via Apps Script.
+  LIVE_READ_CSV: true,
+  SPREADSHEET_ID: '1rWzSKMDgVVw5oTzHWPXJI4Kz6vioGanmeN8BsFfCuyo',
+  SHEET_GID: 1591422968      // "Flight Data" tab
 };
 
 const STATUSES = [
@@ -76,6 +82,9 @@ function statusBadge(name) {
   return name ? `<span class="badge badge-${cls}">${esc(s ? s.name : name)}</span>` : '<span class="muted">—</span>';
 }
 function isApiConfigured() {
+  return CONFIG.LIVE_READ_CSV || /^https:\/\/script\.google(usercontent)?\.com\/.+/.test(CONFIG.API_URL);
+}
+function canSubmit() {
   return /^https:\/\/script\.google(usercontent)?\.com\/.+/.test(CONFIG.API_URL);
 }
 function friendlyError(err) {
@@ -105,8 +114,105 @@ async function request(url, options = {}) {
   }
 }
 
+/* ---------------------------------------------------------------------
+   LIVE sheet reader — reads "Flight Data" straight from Google Sheets
+   (same answers as the Apps Script GET actions, computed in the browser)
+   --------------------------------------------------------------------- */
+const sheetLive = {
+  cache: null, at: 0, pending: null,
+  parseCsv(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  },
+  async load(maxAgeMs = 2500) {
+    if (this.cache && Date.now() - this.at < maxAgeMs) return this.cache;
+    if (this.pending) return this.pending;
+    const url = `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/export?format=csv&gid=${CONFIG.SHEET_GID}&_=${Date.now()}`;
+    this.pending = (async () => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        const text = await res.text();
+        if (!res.ok || /^\s*</.test(text)) throw new Error('Google Sheet is not publicly readable.');
+        const rows = this.parseCsv(text);
+        const records = [];
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r || r.every(c => String(c).trim() === '')) continue;
+          const g = k => (r[k] == null ? '' : String(r[k]).trim());
+          records.push({ row: i + 1, fullDate: g(0), sector: g(1), flight: g(2), mawb: g(3), finalBags: g(4), finalWeight: g(5),
+            depDate: g(6), depTime: g(7), arrDate: g(8), arrTime: g(9), status: g(10), remarks: g(11) });
+        }
+        this.cache = { records, text }; this.at = Date.now();
+        return this.cache;
+      } finally { clearTimeout(t); this.pending = null; }
+    })();
+    return this.pending;
+  },
+  canonStatus(s) {
+    const k = String(s || '').replace(/\s+/g, '').toLowerCase();
+    const hit = STATUSES.find(x => x.name.replace(/\s+/g, '').toLowerCase() === k);
+    return hit ? hit.name : null;
+  },
+  num(v) { const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(n) ? 0 : n; },
+  stats(all) {
+    let bags = 0, weight = 0; const statusCounts = {};
+    STATUSES.forEach(s => { statusCounts[s.name] = 0; });
+    all.forEach(r => { bags += this.num(r.finalBags); weight += this.num(r.finalWeight); const s = this.canonStatus(r.status); if (s) statusCounts[s]++; });
+    return { totalRecords: all.length, totalBags: bags, totalWeight: Math.round(weight * 100) / 100,
+      pending: statusCounts.Pending, delivered: statusCounts.Delivered, inTransit: statusCounts.Transit, statusCounts };
+  },
+  async get(params) {
+    const { records: all } = await this.load(params.action === 'bootstrap' ? 0 : 2500);
+    switch (params.action) {
+      case 'bootstrap': {
+        const sectors = [...new Set(all.map(r => r.sector.toUpperCase()).filter(Boolean))].sort();
+        return { success: true, stats: this.stats(all), latest: all.slice(-10).reverse(), sectors, total: all.length, live: true };
+      }
+      case 'check': {
+        const norm = normalizeMAWB(params.mawb);
+        if (!norm) return { success: false, message: 'MAWB Number is required.' };
+        const rec = all.find(r => normalizeMAWB(r.mawb) === norm);
+        return rec ? { success: true, exists: true, message: DUPLICATE_MESSAGE, record: rec } : { success: true, exists: false, message: 'MAWB Number is available.' };
+      }
+      case 'history': {
+        const mq = normalizeMAWB(params.mawb), fq = String(params.flight || '').replace(/\s+/g, '').toUpperCase();
+        const sq = String(params.sector || '').trim().toUpperCase(), stq = this.canonStatus(params.status);
+        const limit = Math.min(+params.limit > 0 ? +params.limit : 10, 200);
+        const m = [];
+        for (let i = all.length - 1; i >= 0; i--) {
+          const r = all[i];
+          if (mq && normalizeMAWB(r.mawb).indexOf(mq) === -1) continue;
+          if (fq && r.flight.replace(/\s+/g, '').toUpperCase().indexOf(fq) === -1) continue;
+          if (sq && r.sector.toUpperCase() !== sq) continue;
+          if (stq && this.canonStatus(r.status) !== stq) continue;
+          m.push(r);
+        }
+        return { success: true, records: m.slice(0, limit), totalMatches: m.length, total: all.length };
+      }
+      default: throw new Error('Unknown action');
+    }
+  }
+};
+
 const api = {
-  get(params) {
+  async get(params) {
+    if (CONFIG.LIVE_READ_CSV && ['bootstrap', 'check', 'history'].includes(params.action)) {
+      try { return await sheetLive.get(params); }
+      catch (e) { console.warn('[live read] ' + e.message + ' → using Apps Script'); }
+    }
     const qs = new URLSearchParams({ ...params, _ts: Date.now() });
     return request(`${CONFIG.API_URL}?${qs.toString()}`);
   },
@@ -557,7 +663,7 @@ function renderPreview(d, errors) {
   if (state.mawb.status === 'duplicate') list.unshift(`<li>${esc(DUPLICATE_MESSAGE)}</li>`);
   errBox.hidden = !list.length;
   errBox.innerHTML = list.length ? `Please fix the following before submitting:<ul>${list.join('')}</ul>` : '';
-  $('#confirmSubmitBtn').disabled = !!list.length || !isApiConfigured();
+  $('#confirmSubmitBtn').disabled = !!list.length || !canSubmit();
 }
 
 function previewOnly() {
@@ -571,7 +677,7 @@ async function handleSubmit(e) {
   e.preventDefault();
   if (state.submitting) return;
 
-  if (!isApiConfigured()) {
+  if (!canSubmit()) {
     toast('error', 'Web App URL not configured', 'Set CONFIG.API_URL in script.js first.');
     return;
   }
@@ -677,27 +783,38 @@ async function loadDashboard({ silent = false } = {}) {
     renderTableMessage('⚙️', 'Configure the Web App URL in script.js to load records from Google Sheets.');
     return;
   }
-  setConn('loading', 'Syncing…');
-  if (!silent) { $$('.stat-value').forEach(el => el.classList.add('loading')); renderSkeleton(); }
+  if (state.loading) return;
+  state.loading = true;
+  if (!silent) { setConn('loading', 'Syncing…'); $$('.stat-value').forEach(el => el.classList.add('loading')); renderSkeleton(); }
   const btn = $('#refreshBtn');
   btn.disabled = true;
+  const syncedLabel = () => `Live · synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
   try {
     const res = await api.get({ action: 'bootstrap' });
     if (!res.success) throw new Error(res.message || 'Could not load data.');
+    // background refresh: redraw only when the sheet actually changed
+    const fp = res.live && sheetLive.cache ? sheetLive.cache.text : null;
+    if (silent && fp && fp === state.lastFp) { setConn('online', syncedLabel()); state.failToasted = false; return; }
+    const changedLive = silent && fp && state.lastFp && fp !== state.lastFp;
+    state.lastFp = fp;
     state.latest = res.latest || [];
     state.sectors = res.sectors || [];
     renderStats(res.stats);
     populateSectors();
     if (filtersActive()) await runHistorySearch();
     else renderHistory(state.latest, `Live from Google Sheets — newest first · ${fmtNumber(res.total)} total record(s).`);
-    setConn('online', `Live · synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`);
+    setConn('online', syncedLabel());
+    if (changedLive) toast('success', 'Google Sheet updated', 'New data loaded live.', 2500);
+    state.failToasted = false;
   } catch (err) {
     setConn('offline', 'Offline');
     $$('.stat-value').forEach(el => { el.classList.remove('loading'); if (el.textContent === '') el.textContent = '—'; });
     if (!state.latest.length) renderTableMessage('⚠️', `Could not load records: ${friendlyError(err)}`);
-    toast('error', 'Could not load data from Google Sheets', friendlyError(err));
+    if (!silent || !state.failToasted) toast('error', 'Could not load data from Google Sheets', friendlyError(err));
+    state.failToasted = true;
   } finally {
     btn.disabled = false;
+    state.loading = false;
   }
 }
 
@@ -865,6 +982,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#resetBtn').addEventListener('click', () => { resetForm(); toast('success', 'Form reset', 'All fields have been cleared.', 2500); });
 
   loadDashboard();
+  // coming back to the tab / internet → refresh immediately
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !state.submitting) loadDashboard({ silent: true }); });
+  window.addEventListener('online', () => loadDashboard({ silent: true }));
   setInterval(() => {
     if (!document.hidden && !state.submitting && $$('.modal-backdrop').every(m => m.hidden)) loadDashboard({ silent: true });
   }, CONFIG.AUTO_REFRESH_MS);
